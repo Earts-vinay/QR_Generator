@@ -147,10 +147,13 @@
 // app.listen(PORT, () =>
 //   console.log(`✅ Backend running on http://localhost:${PORT}`)
 // );
+
+
 import express from "express";
 import cors from "cors";
 import fetch from "node-fetch";
 import QRCode from "qrcode";
+import FormData from "form-data";
 import dotenv from "dotenv";
 
 dotenv.config();
@@ -164,17 +167,24 @@ app.post("/api/generate-ai-qr", async (req, res) => {
   try {
     const { url, prompt } = req.body;
 
-    const hfUrl = `https://api-inference.huggingface.co/models/DionTimmer/controlnet_qrcode-control_v1p_sd15`;
+    // Step 1: Generate base QR
+    const baseQR = await QRCode.toDataURL(url);
+    const base64Data = baseQR.replace(/^data:image\/png;base64,/, "");
+    const qrBuffer = Buffer.from(base64Data, "base64");
+
+    // Step 2: Send to HuggingFace ControlNet QR model
+    const hfUrl = "https://api-inference.huggingface.co/models/DionTimmer/controlnet_qrcode-control_v1p_sd15";
+
+    const form = new FormData();
+    form.append("init_image", qrBuffer, { filename: "qr.png" });
+    form.append("prompt", prompt);
 
     const response = await fetch(hfUrl, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${process.env.HF_API_KEY}`,
-        "Content-Type": "application/json",
       },
-      body: JSON.stringify({
-        inputs: prompt || "AI QR code",
-      }),
+      body: form,
     });
 
     if (!response.ok) {
@@ -206,6 +216,5 @@ app.post("/api/generate-basic-qr", async (req, res) => {
   }
 });
 
-// ⛔ REMOVE app.listen()
-// Instead, export default for Vercel
 export default app;
+
